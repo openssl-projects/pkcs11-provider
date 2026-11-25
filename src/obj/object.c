@@ -22,38 +22,38 @@ static CK_RV supports_caching(P11PROV_CTX *ctx, CK_SLOT_ID id, int action,
     }
 }
 
-static void destroy_key_cache(P11PROV_OBJ *obj, P11PROV_SESSION *session)
-
+static void destroy_key_cache(P11PROV_OBJ *obj)
 {
-    P11PROV_SESSION *_session = NULL;
-    CK_SESSION_HANDLE sess;
+    P11PROV_SESSION *session = NULL;
+    CK_OBJECT_HANDLE cached;
     CK_RV ret;
 
-    if (obj->cached == CK_INVALID_HANDLE) {
+    cached = __atomic_load_n(&obj->cached, __ATOMIC_SEQ_CST);
+    if (cached == CK_INVALID_HANDLE) {
         return;
     }
 
-    if (session) {
-        sess = p11prov_session_handle(session);
-    } else {
-        ret = p11prov_take_login_session(obj->ctx, obj->slotid,
-                                         LOGIN_ONLY_CACHED, &_session);
-        if (ret != CKR_OK) {
-            P11PROV_debug("Failed to get login session. Error %lx", ret);
-            return;
-        }
-        sess = p11prov_session_handle(_session);
-    }
+    /* never trigger a login and do not leak errors to the caller */
+    p11prov_set_error_mark(obj->ctx);
 
-    ret = p11prov_DestroyObject(obj->ctx, sess, obj->cached);
+    ret = p11prov_take_login_session(obj->ctx, obj->slotid, LOGIN_ONLY_CACHED,
+                                     &session);
+    if (ret != CKR_OK) {
+        /* login session is busy, any session can destroy the copy */
+        ret = p11prov_try_session_ref(obj, CK_UNAVAILABLE_INFORMATION,
+                                      LOGIN_ONLY_CACHED, false, &session);
+    }
+    if (ret == CKR_OK) {
+        ret = p11prov_DestroyObject(obj->ctx, p11prov_session_handle(session),
+                                    cached);
+        p11prov_return_session(session);
+    }
     if (ret != CKR_OK) {
         P11PROV_debug("Failed to destroy cached key. Error %lx", ret);
     }
-    obj->cached = CK_INVALID_HANDLE;
+    __atomic_store_n(&obj->cached, CK_INVALID_HANDLE, __ATOMIC_SEQ_CST);
 
-    if (_session) {
-        p11prov_return_session(_session);
-    }
+    p11prov_pop_error_to_mark(obj->ctx);
 }
 
 static void destroy_owned_key(P11PROV_OBJ *obj)
@@ -107,6 +107,8 @@ static void cache_key(P11PROV_OBJ *obj)
     };
     CK_SESSION_HANDLE sess;
     CK_OBJECT_HANDLE handle;
+    CK_OBJECT_HANDLE cached = CK_INVALID_HANDLE;
+    CK_OBJECT_HANDLE expected = CK_INVALID_HANDLE;
     CK_BBOOL can_cache = CK_TRUE;
     CK_RV ret;
     int cache_keys;
@@ -119,7 +121,8 @@ static void cache_key(P11PROV_OBJ *obj)
 
     /* We cache only keys on the token */
     if ((obj->class != CKO_PRIVATE_KEY && obj->class != CKO_PUBLIC_KEY)
-        || obj->cka_token != CK_TRUE || obj->cka_copyable != CK_TRUE) {
+        || obj->cka_token != CK_TRUE
+        || __atomic_load_n(&obj->cka_copyable, __ATOMIC_SEQ_CST) != CK_TRUE) {
         return;
     }
 
@@ -129,11 +132,16 @@ static void cache_key(P11PROV_OBJ *obj)
     }
     if (can_cache != CK_TRUE) {
         /* switch copyable so we do not try again */
-        obj->cka_copyable = CK_FALSE;
+        __atomic_store_n(&obj->cka_copyable, CK_FALSE, __ATOMIC_SEQ_CST);
         return;
     }
 
-    handle = p11prov_obj_get_handle(obj);
+    /* a refresh may need a login, leave it to the actual operation */
+    if (obj->raf) {
+        return;
+    }
+
+    handle = p11prov_obj_get_handle_no_cache(obj);
     if (handle == CK_INVALID_HANDLE) {
         /* no point in proceeding here, nothing to "cache" */
         return;
@@ -150,13 +158,15 @@ static void cache_key(P11PROV_OBJ *obj)
         goto done;
     }
 
-    /* If already cached, release and re-cache */
-    destroy_key_cache(obj, session);
+    /* another thread may have cached the key in the meantime */
+    if (__atomic_load_n(&obj->cached, __ATOMIC_SEQ_CST) != CK_INVALID_HANDLE) {
+        p11prov_return_session(session);
+        goto done;
+    }
 
     sess = p11prov_session_handle(session);
     ret = p11prov_CopyObject(obj->ctx, sess, handle, template,
-                             sizeof(template) / sizeof(template[0]),
-                             &obj->cached);
+                             sizeof(template) / sizeof(template[0]), &cached);
     if (ret != CKR_OK) {
         P11PROV_raise(obj->ctx, ret, "Failed to cache key");
         if (ret == CKR_FUNCTION_NOT_SUPPORTED) {
@@ -167,10 +177,18 @@ static void cache_key(P11PROV_OBJ *obj)
             }
         }
         /* switch copyable so we do not try again */
-        obj->cka_copyable = CK_FALSE;
+        __atomic_store_n(&obj->cka_copyable, CK_FALSE, __ATOMIC_SEQ_CST);
+    } else if (!__atomic_compare_exchange_n(&obj->cached, &expected, cached,
+                                            false, __ATOMIC_SEQ_CST,
+                                            __ATOMIC_SEQ_CST)) {
+        /* never replace a copy that may be in use */
+        ret = p11prov_DestroyObject(obj->ctx, sess, cached);
+        if (ret != CKR_OK) {
+            P11PROV_debug("Failed to destroy duplicate key. Error %lx", ret);
+        }
     } else {
         P11PROV_debug("Key %lu:%lu cached as %lu:%lu", obj->slotid, obj->handle,
-                      sess, obj->cached);
+                      sess, cached);
     }
 
     p11prov_return_session(session);
@@ -281,8 +299,7 @@ static void p11prov_obj_refresh(P11PROV_OBJ *obj)
 
     /* move over all the object data, then free the tmp */
     obj->handle = tmp->handle;
-    obj->cached = tmp->cached;
-    obj->cka_copyable = tmp->cka_copyable;
+    __atomic_store_n(&obj->cka_copyable, tmp->cka_copyable, __ATOMIC_SEQ_CST);
     obj->cka_token = tmp->cka_token;
     obj->get_template = tmp->get_template;
     obj->free_template = tmp->free_template;
@@ -372,7 +389,7 @@ void p11prov_obj_free(P11PROV_OBJ *obj)
         obj->ref_session = NULL;
     }
 
-    destroy_key_cache(obj, NULL);
+    destroy_key_cache(obj);
 
     for (int i = 0; i < obj->numattrs; i++) {
         OPENSSL_clear_free(obj->attrs[i].pValue, obj->attrs[i].ulValueLen);
@@ -412,7 +429,7 @@ P11PROV_OBJ *p11prov_obj_ref(P11PROV_OBJ *obj)
      * those tokens that support the operation. This will result in much faster
      * key operations with some tokens as the keys are unencrypted in volatile
      * memory */
-    if (obj->cached == CK_INVALID_HANDLE) {
+    if (__atomic_load_n(&obj->cached, __ATOMIC_SEQ_CST) == CK_INVALID_HANDLE) {
         cache_key(obj);
     }
 
@@ -535,11 +552,14 @@ CK_OBJECT_HANDLE p11prov_obj_get_handle_no_cache(P11PROV_OBJ *obj)
 
 CK_OBJECT_HANDLE p11prov_obj_get_handle(P11PROV_OBJ *obj)
 {
+    CK_OBJECT_HANDLE cached;
+
     if (!obj) {
         return CK_INVALID_HANDLE;
     }
-    if (obj->cached != CK_INVALID_HANDLE) {
-        return obj->cached;
+    cached = __atomic_load_n(&obj->cached, __ATOMIC_SEQ_CST);
+    if (cached != CK_INVALID_HANDLE) {
+        return cached;
     }
     return p11prov_obj_get_handle_no_cache(obj);
 }

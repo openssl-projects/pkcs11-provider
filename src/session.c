@@ -529,6 +529,42 @@ static CK_RV check_pin_flags_ok(P11PROV_CTX *ctx, CK_SLOT_ID slotid)
     return ret;
 }
 
+/* make this the login session of the pool, unless there already is one */
+static void session_set_login(P11PROV_SESSION *session)
+{
+    P11PROV_SESSION_POOL *pool = session->pool;
+
+    if (!pool || MUTEX_LOCK(pool) != CKR_OK) {
+        return;
+    }
+    /* LOCKED SECTION ------------- */
+    for (CK_ULONG i = 0; i < pool->num_sessions; i++) {
+        if (pool->sessions[i]->is_login) {
+            goto done;
+        }
+    }
+    p11prov_session_ref(session);
+    session->is_login = true;
+
+done:
+    (void)MUTEX_UNLOCK(pool);
+    /* ------------- LOCKED SECTION */
+}
+
+static void session_unset_login(P11PROV_SESSION *session)
+{
+    P11PROV_SESSION_POOL *pool = session->pool;
+
+    if (!session->is_login || !pool || MUTEX_LOCK(pool) != CKR_OK) {
+        return;
+    }
+    /* LOCKED SECTION ------------- */
+    p11prov_session_deref(session);
+    session->is_login = false;
+    (void)MUTEX_UNLOCK(pool);
+    /* ------------- LOCKED SECTION */
+}
+
 /* returns a locked login session if _session is not NULL */
 static CK_RV token_login(P11PROV_SESSION *session, P11PROV_URI *uri,
                          OSSL_PASSPHRASE_CALLBACK *pw_cb, void *pw_cbarg,
@@ -630,22 +666,15 @@ static CK_RV token_login(P11PROV_SESSION *session, P11PROV_URI *uri,
     /* Supports only USER login sessions for now */
     ret = p11prov_Login(session->provctx, session->session, user_type, pin,
                         pinlen);
-    if (ret == CKR_OK) {
-        if (user_type == p11prov_ctx_user_type(session->provctx)) {
-            p11prov_session_ref(session);
-            session->is_login = true;
-        }
-    } else if (ret == CKR_USER_ALREADY_LOGGED_IN) {
+    if (ret == CKR_USER_ALREADY_LOGGED_IN) {
         ret = CKR_OK;
-    } else {
-        if (pin && ret == CKR_PIN_INCORRECT) {
-            CK_RV trv;
-            /* mark this pin as bad or we may end up locking the token */
-            trv = p11prov_slot_set_bad_pin(slot, (const char *)pin);
-            /* not much we can do on failure */
-            if (trv != CKR_OK) {
-                P11PROV_raise(session->provctx, trv, "Failed to set bad_pin");
-            }
+    } else if (pin && ret == CKR_PIN_INCORRECT) {
+        CK_RV trv;
+        /* mark this pin as bad or we may end up locking the token */
+        trv = p11prov_slot_set_bad_pin(slot, (const char *)pin);
+        /* not much we can do on failure */
+        if (trv != CKR_OK) {
+            P11PROV_raise(session->provctx, trv, "Failed to set bad_pin");
         }
     }
     if (ret == CKR_OK && pin && cache) {
@@ -978,6 +1007,15 @@ static CK_RV slot_login(P11PROV_SLOT *slot, P11PROV_URI *uri,
     }
 
 done:
+    if (ret == CKR_OK && !session->is_login) {
+        /* also when the token was logged in by someone else */
+        session_set_login(session);
+        if (_session && !session->is_login) {
+            /* another thread got there first */
+            p11prov_return_session(session);
+            return CKR_CANT_LOCK;
+        }
+    }
     if (ret == CKR_OK) {
         if (_session) {
             *_session = session;
@@ -985,11 +1023,8 @@ done:
             p11prov_return_session(session);
         }
     } else {
-        if (session->is_login) {
-            p11prov_session_deref(session);
-            /* ensure this is not marked as a login session */
-            session->is_login = false;
-        }
+        /* ensure this is not marked as a login session */
+        session_unset_login(session);
         p11prov_return_session(session);
     }
 
