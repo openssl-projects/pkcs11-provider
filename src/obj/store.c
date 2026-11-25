@@ -54,7 +54,7 @@ CK_RV p11prov_obj_copy_key_data(P11PROV_OBJ *dst, P11PROV_OBJ *src)
         dst->ref_obj = p11prov_obj_ref_no_cache(src);
     }
     dst->class = src->class;
-    dst->cka_copyable = src->cka_copyable;
+    dst->cka_copyable = __atomic_load_n(&src->cka_copyable, __ATOMIC_SEQ_CST);
     dst->cka_token = src->cka_token;
     dst->data.key = src->data.key;
     dst->get_template = src->get_template;

@@ -85,7 +85,7 @@ void p11prov_obj_pool_fork_reset(P11PROV_OBJ_POOL *pool)
             }
             obj->raf = true;
             obj->handle = CK_INVALID_HANDLE;
-            obj->cached = CK_INVALID_HANDLE;
+            __atomic_store_n(&obj->cached, CK_INVALID_HANDLE, __ATOMIC_SEQ_CST);
         }
 
         (void)MUTEX_UNLOCK(pool);
