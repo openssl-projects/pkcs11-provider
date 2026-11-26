@@ -22,8 +22,8 @@ DISPATCH_KEYMGMT_FN(mldsa, gettable_params);
 extern const CK_BBOOL val_true;
 extern const CK_BBOOL val_false;
 
-#define MLDSA_PUBKEY_TEMPLATE_SIZE 6
-#define MLDSA_PRIVKEY_TEMPLATE_SIZE 10
+#define MLDSA_PUBKEY_TEMPLATE_SIZE 7
+#define MLDSA_PRIVKEY_TEMPLATE_SIZE 11
 _Static_assert(MLDSA_PUBKEY_TEMPLATE_SIZE <= P11PROV_PUBKEY_MAX_TEMPLATE_SIZE,
                "ML-DSA public key template size exceeds maximum");
 _Static_assert(MLDSA_PRIVKEY_TEMPLATE_SIZE <= P11PROV_PRIVKEY_MAX_TEMPLATE_SIZE,
@@ -51,6 +51,11 @@ static int p11prov_mldsa_get_template(P11PROV_OBJ *obj, CK_OBJECT_CLASS class,
     cnt++;
 
     template[cnt].type = CKA_TOKEN;
+    template[cnt].pValue = DISCARD_CONST(&val_false);
+    template[cnt].ulValueLen = sizeof(CK_BBOOL);
+    cnt++;
+
+    template[cnt].type = CKA_PRIVATE;
     template[cnt].pValue = DISCARD_CONST(&val_false);
     template[cnt].ulValueLen = sizeof(CK_BBOOL);
     cnt++;
