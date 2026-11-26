@@ -253,7 +253,27 @@ static CK_RV store_key(P11PROV_OBJ *key, P11PROV_SESSION *in_session,
     CK_SLOT_ID slot = CK_UNAVAILABLE_INFORMATION;
     P11PROV_SESSION *session = in_session;
     CK_SESSION_HANDLE sess = CK_INVALID_HANDLE;
+    static CK_BBOOL val_false = CK_FALSE;
+    CK_BBOOL val_token = CK_FALSE;
     CK_RV rv;
+
+    for (int i = 0; i < tmpl_cnt; i++) {
+        if (tmpl[i].type == CKA_TOKEN) {
+            val_token = *(CK_BBOOL *)tmpl[i].pValue;
+            break;
+        }
+    }
+
+    /* Ensure imported session keys are public objects without login */
+    if (val_token == CK_FALSE) {
+        for (int i = 0; i < tmpl_cnt; i++) {
+            if (tmpl[i].type == CKA_PRIVATE) {
+                tmpl[i].pValue = &val_false;
+                tmpl[i].ulValueLen = sizeof(val_false);
+                break;
+            }
+        }
+    }
 
     if (!in_session) {
         slots = p11prov_ctx_get_slots(key->ctx);
@@ -275,7 +295,6 @@ static CK_RV store_key(P11PROV_OBJ *key, P11PROV_SESSION *in_session,
         sess = p11prov_session_handle(session);
     } else {
         CK_SESSION_INFO session_info;
-        CK_BBOOL val_token = CK_FALSE;
 
         sess = p11prov_session_handle(session);
         rv = p11prov_GetSessionInfo(key->ctx, sess, &session_info);
@@ -283,13 +302,6 @@ static CK_RV store_key(P11PROV_OBJ *key, P11PROV_SESSION *in_session,
             goto done;
         }
         slot = session_info.slotID;
-
-        for (int i = 0; i < tmpl_cnt; i++) {
-            if (tmpl[i].type == CKA_TOKEN) {
-                val_token = *(CK_BBOOL *)tmpl[i].pValue;
-                break;
-            }
-        }
 
         if (((session_info.flags & CKF_RW_SESSION) == 0)
             && val_token == CK_TRUE) {
@@ -790,17 +802,19 @@ CK_RV p11prov_store_symmetric_key(P11PROV_CTX *provctx,
 {
     CK_OBJECT_CLASS key_class = CKO_SECRET_KEY;
     CK_BBOOL tokenobj = session_key ? CK_FALSE : CK_TRUE;
+    CK_BBOOL privobj = session_key ? CK_FALSE : CK_TRUE;
     P11PROV_OBJ *key = NULL;
     CK_RV rv;
-    CK_ATTRIBUTE template[12] = {
+    CK_ATTRIBUTE template[14] = {
         { CKA_TOKEN, &tokenobj, sizeof(tokenobj) },
+        { CKA_PRIVATE, &privobj, sizeof(privobj) },
         { CKA_CLASS, &key_class, sizeof(key_class) },
         { CKA_KEY_TYPE, &key_type, sizeof(key_type) },
         { CKA_VALUE, (void *)secret, secretlen },
         { 0 },
     };
     size_t tmax = sizeof(template) / sizeof(CK_ATTRIBUTE);
-    size_t tsize = 4;
+    size_t tsize = 5;
 
     P11PROV_debug("Creating secret key (%p[%zu]), flags: %lx", secret,
                   secretlen, usage);
