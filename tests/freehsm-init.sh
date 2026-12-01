@@ -52,8 +52,8 @@ ptool --so-pin "${PINVALUE}" --login --login-type so \
 export TOKENCONFIGVARS="export FHSM_TOKENS_DIR=${TOKDIR} FHSM_CONF=${FHSM_CONF} FHSM_INTEGRITY_ALLOW_UNSIGNED=1 FHSM_MODE=permissive"
 export TESTPORT="36000"
 
-# A key copied with C_CopyObject (which the key cache uses) refuses the
-# mechanisms its CKA_ALLOWED_MECHANISMS lists, so do not cache keys
+# The key cache uses C_CopyObject, and the copies FreeHSM makes do not keep
+# all the attributes of the key yet, so do not cache keys
 export TOKENOPTIONS="${TOKENOPTIONS}\npkcs11-module-cache-keys = false"
 
 export SUPPORT_ALLOWED_MECHANISMS=1

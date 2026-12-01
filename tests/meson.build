@@ -232,20 +232,11 @@ tests = {
   'signmsgecdsa': {'suites': ['softokn', 'kryoptic', 'kryoptic.nss'] },
 }
 
-# Tests not run against FreeHSM yet, until the expected behaviour is
-# agreed with the FreeHSM maintainer
-freehsm_skip = [
-  # FreeHSM requires C_Login to create a secret or private key, even a
-  # public session object, and these tests import keys without a login
-  # (ECDH and HKDF derived secrets, AES keys, keys read from files)
-  'ecdh', 'imported', 'skey', 'aead',
-  # The TLS 1.3 key schedule runs HKDF on the token (same as above), so
-  # the handshakes fail with an internal error, and tlsfuzzer times out
-  'tls', 'tlsfuzzer',
-  # After the fork, refreshing a public key fails with
-  # CKR_USER_NOT_LOGGED_IN
-  'fork',
-]
+# Tests not run against FreeHSM: it does not implement the PKCS#11 3.0
+# message functions (C_MessageEncryptInit), which AES-GCM uses. The tls and
+# tlsfuzzer tests run AES-GCM on the token when they force the provider for
+# all server operations.
+freehsm_skip = ['aead', 'tls', 'tlsfuzzer']
 
 test_wrapper = find_program('test-wrapper')
 
@@ -256,6 +247,12 @@ foreach t, extra_args : tests
     if suite == 'freehsm' and t in freehsm_skip
       continue
     endif
+    test_timeout = timeout
+    if suite == 'freehsm'
+      # FreeHSM runs its self-tests in every C_Initialize, and tests such as
+      # skey and uri start hundreds of processes
+      test_timeout = timeout * 3
+    endif
     test(
       t,
       test_wrapper,
@@ -264,7 +261,7 @@ foreach t, extra_args : tests
       env: test_env,
       depends: test_executables,
       is_parallel: false,
-      timeout: timeout,
+      timeout: test_timeout,
     )
   endforeach
 endforeach
