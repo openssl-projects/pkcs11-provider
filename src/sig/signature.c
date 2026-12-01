@@ -430,6 +430,12 @@ static CK_RV p11prov_sig_operate_init(P11PROV_SIG_CTX *sigctx, bool digest_op,
                 sigctx->signature, sigctx->signature_len);
             if (ret == CKR_OK) {
                 sigctx->verify_signature = true;
+            } else if (ret == CKR_FUNCTION_NOT_SUPPORTED) {
+                /* The module does not implement the PKCS#11 3.2
+                 * C_VerifySignature functions: verify with C_Verify or
+                 * C_VerifyFinal, which get the signature at the end */
+                ret = p11prov_VerifyInit(sigctx->provctx, sess,
+                                         &sigctx->mechanism, handle);
             }
         } else {
             ret = p11prov_VerifyInit(sigctx->provctx, sess, &sigctx->mechanism,
