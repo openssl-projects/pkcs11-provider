@@ -2,10 +2,8 @@
 name: FreeHSM
 
 on:
-  push:
-    branches: ["main"]
-  pull_request:
-    branches: ["main"]
+  workflow_call:
+  workflow_dispatch:
 
 jobs:
   build:
@@ -34,7 +32,7 @@ jobs:
         run: |
             dnf -y install gcc git make meson expect pkgconf-pkg-config \
               python3 openssl-devel openssl opensc p11-kit-devel \
-              python3-six which xxd
+              python3-six which xxd lcov
 
       - name: Checkout Repository
         uses: actions/checkout@v6
@@ -60,7 +58,7 @@ jobs:
           git config --global --add safe.directory \
               /__w/pkcs11-provider/pkcs11-provider
           git submodule update --init
-          meson setup builddir
+          meson setup builddir -Db_coverage=true
 
       - name: Build
         run:
@@ -71,6 +69,11 @@ jobs:
           FREEHSM: ${{ steps.freehsm_setup.outputs.FREEHSM }}
         run:
           meson test --num-processes 1 -C builddir --suite freehsm
+
+      - name: Collect coverage data
+        shell: bash
+        run: |
+          ninja -C builddir coverage
 
       - uses: actions/upload-artifact@v7
         if: failure()
@@ -83,3 +86,10 @@ jobs:
             builddir/tests/freehsm/openssl.cnf
             builddir/tests/freehsm/tokens/audit.log
             builddir/tests/*.log
+
+      - name: Upload Coverage Data
+        uses: actions/upload-artifact@v7
+        with:
+          retention-days: 1
+          name: coverage-freehsm
+          path: builddir/meson-logs/coverage.info
