@@ -10,9 +10,9 @@ if [[ "$NSS_FIPS" = "1" ]] && [[ "$TOKENTYPE" = "softokn" ]]; then
 fi
 
 if command -v timeout >/dev/null 2>&1; then
-    TIMEOUT=timeout
+    TIMEOUT="timeout"
 elif command -v gtimeout >/dev/null 2>&1; then
-    TIMEOUT=gtimeout
+    TIMEOUT="gtimeout"
 else
     title "timeout or gtimeout not available"
     exit 77;
