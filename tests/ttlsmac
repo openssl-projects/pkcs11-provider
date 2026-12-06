@@ -1,0 +1,17 @@
+#!/bin/bash -e
+# Copyright (C) 2026 Mounir IDRASSI
+# SPDX-License-Identifier: Apache-2.0
+
+if [[ "${SUPPORT_SKEY}" = "0" || "${SUPPORT_SYMMETRIC}" = "0" ||
+      " ${SUPPORT_BLOCK_MODES-CBC} " != *" CBC "* ]]; then
+    echo "Skipping TLS MAC test because AES-CBC with symmetric keys is unavailable"
+    exit 77
+fi
+
+# Cipher operations are only registered after the PKCS#11 module has been
+# initialised, so force early loading like the AEAD test does.
+sed "s/#pkcs11-module-load-behavior/pkcs11-module-load-behavior = early/" \
+    "${OPENSSL_CONF}" > "${OPENSSL_CONF}.early_load"
+export OPENSSL_CONF="${OPENSSL_CONF}.early_load"
+
+$CHECKER "${TESTBLDDIR}/ttlsmac"
