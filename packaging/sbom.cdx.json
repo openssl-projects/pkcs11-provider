@@ -12,8 +12,9 @@
     "components": [
         {
             "type": "library",
-            "bom-ref": "pkg:github/latchset/pkcs11-provider@@VCS_TAG@",
-            "cpe": "cpe:2.3:a:latchset:pkcs11-provider:@VCS_TAG@:*:*:*:*:*:*:*",
+            "bom-ref": "pkg:github/openssl-projects/pkcs11-provider@@VCS_TAG@",
+            "cpe":
+                "cpe:2.3:a:openssl-projects:pkcs11-provider:@VCS_TAG@:*:*:*:*:*:*:*",
             "name": "pkcs11-provider",
             "version": "@VCS_VERSION@",
             "description":
@@ -36,7 +37,7 @@
             "externalReferences": [
                 {
                     "type": "vcs",
-                    "url": "https://github.com/latchset/pkcs11-provider"
+                    "url": "https://github.com/openssl-projects/pkcs11-provider"
                 }
             ]
         }

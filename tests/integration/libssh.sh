@@ -32,7 +32,7 @@ pkcs11_provider_setup()
         fi
     else
         git clone \
-          "${GIT_URL:-"https://github.com/latchset/pkcs11-provider.git"}" \
+          "${GIT_URL:-"https://github.com/openssl-projects/pkcs11-provider.git"}" \
           "${WORKDIR}"/pkcs11-provider
         pushd "$WORKDIR"/pkcs11-provider
         git checkout "${GIT_REF:-"main"}"

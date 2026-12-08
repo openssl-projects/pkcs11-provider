@@ -6,7 +6,7 @@ Version:       1.3.0
 Release:       %autorelease
 Summary:       A PKCS#11 provider for OpenSSL 3.0+
 License:       Apache-2.0
-URL:           https://github.com/latchset/pkcs11-provider
+URL:           https://github.com/openssl-projects/pkcs11-provider
 Source0:       %{url}/releases/download/v%{version}/%{name}-%{version}.tar.xz
 %if %{with gpgcheck}
 Source1:       %{url}/releases/download/v%{version}/%{name}-%{version}.tar.xz.asc
