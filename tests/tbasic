@@ -93,7 +93,7 @@ if [ $FAIL -ne 0 ]; then
     exit 1
 fi
 
-# regression test for https://github.com/latchset/pkcs11-provider/issues/547
+# regression test for https://github.com/openssl-projects/pkcs11-provider/issues/547
 title PARA "Make sure we are not prompted for pin to read public RSA key"
 # shellcheck disable=SC2153 # PUBURI is assigned in testvars
 expect -c "spawn -noecho $CHECKER $OPENSSL pkey -in \"${PUBURI}\" -pubin -pubout -out -;

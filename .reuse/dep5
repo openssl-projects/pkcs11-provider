@@ -1,7 +1,7 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: PKCS#11 Provider
 Upstream-Contact: Simo Sorce <simo@redhat.com>
-Source: https://github.com/latchset/pkcs11-provider/
+Source: https://github.com/openssl-projects/pkcs11-provider/
 
 #
 # Build system, data files from tests, and misc cruft
