@@ -875,6 +875,10 @@ P11PROV_OBJ *p11prov_obj_import_secret_key(P11PROV_CTX *ctx, CK_KEY_TYPE type,
         P11PROV_raise(ctx, rv, "Failed to import");
         return NULL;
     }
+    /* destroy the session object when the key is freed, as
+     * p11prov_create_secret_key() does: every cipher init with a raw key
+     * (each TLS record key) would otherwise leave one on the token */
+    key->owns_key = true;
     return key;
 }
 

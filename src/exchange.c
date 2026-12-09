@@ -333,6 +333,8 @@ static void *p11prov_ecdh_derive_skey(void *ctx, const char *key_type,
     if (ret != CKR_OK) {
         return NULL;
     }
+    /* a session object made for this derivation only */
+    p11prov_obj_set_owns_key(skey);
 
     return skey;
 }
