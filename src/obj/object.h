@@ -83,6 +83,7 @@ void *p11prov_obj_from_typed_reference(const void *reference,
                                        CK_KEY_TYPE key_type);
 P11PROV_SESSION *p11prov_obj_get_session_ref(P11PROV_OBJ *obj);
 void p11prov_obj_set_session_ref(P11PROV_OBJ *obj, P11PROV_SESSION *session);
+void p11prov_obj_set_owns_key(P11PROV_OBJ *obj);
 P11PROV_URI *p11prov_obj_get_refresh_uri(P11PROV_OBJ *obj);
 void p11prov_obj_set_class(P11PROV_OBJ *obj, CK_OBJECT_CLASS class);
 void p11prov_obj_set_key_type(P11PROV_OBJ *obj, CK_KEY_TYPE type);

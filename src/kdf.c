@@ -198,6 +198,9 @@ static CK_RV inner_pkcs11_key(P11PROV_KDF_CTX *hkdfctx,
     return CKR_OK;
 }
 
+/* Reads the value of the object a CKM_HKDF_DATA derivation made, then
+ * destroys the object: the caller only wanted the bytes. Without this every
+ * HKDF and TLS 1.3 key-schedule step left a session object on the token. */
 static int inner_extract_key_value(P11PROV_CTX *ctx, P11PROV_SESSION *session,
                                    CK_OBJECT_HANDLE dkey_handle,
                                    unsigned char *key, size_t keylen)
@@ -205,11 +208,17 @@ static int inner_extract_key_value(P11PROV_CTX *ctx, P11PROV_SESSION *session,
     CK_ULONG key_size;
     struct fetch_attrs attrs[1];
     int num = 0;
-    CK_RV ret;
+    CK_RV ret, dret;
 
     P11PROV_debug("HKDF derived key handle: %lu", dkey_handle);
     FA_SET_BUF_VAL(attrs, num, CKA_VALUE, key, keylen, true);
     ret = p11prov_fetch_attributes(ctx, session, dkey_handle, attrs, num);
+    dret = p11prov_DestroyObject(ctx, p11prov_session_handle(session),
+                                 dkey_handle);
+    if (dret != CKR_OK) {
+        P11PROV_debug("Failed to destroy HKDF derived object. Error %lx",
+                      dret);
+    }
     if (ret != CKR_OK) {
         P11PROV_raise(ctx, ret, "Failed to retrieve derived key");
         return ret;
@@ -464,6 +473,8 @@ static void *p11prov_hkdf_derive_skey(void *ctx, const char *key_type,
     if (ret != CKR_OK) {
         return NULL;
     }
+    /* a session object made for this derivation only */
+    p11prov_obj_set_owns_key(dkey_object);
 
     return dkey_object;
 }
@@ -791,8 +802,9 @@ static void *p11prov_tls13_kdf_derive_skey(void *ctx, const char *key_type,
 
     ret = p11prov_obj_from_handle(hkdfctx->provctx, hkdfctx->session,
                                   dkey_handle, &dkey_object);
-    if (ret != CKR_OK) {
-        /* dkey_object will be NULL */
+    if (ret == CKR_OK) {
+        /* a session object made for this derivation only */
+        p11prov_obj_set_owns_key(dkey_object);
     }
 
 done:
