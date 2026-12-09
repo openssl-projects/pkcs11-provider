@@ -796,6 +796,13 @@ void p11prov_obj_set_session_ref(P11PROV_OBJ *obj, P11PROV_SESSION *session)
     obj->ref_session = session;
 }
 
+/* mark a session object the provider created for its own use (a derived
+ * secret, an imported key) so that it is destroyed when obj is freed */
+void p11prov_obj_set_owns_key(P11PROV_OBJ *obj)
+{
+    obj->owns_key = true;
+}
+
 void p11prov_obj_set_class(P11PROV_OBJ *obj, CK_OBJECT_CLASS class)
 {
     /* allow this only for mock objects */
