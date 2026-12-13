@@ -320,6 +320,9 @@ static int p11prov_digest_init(void *ctx, const OSSL_PARAM params[])
         }
     }
 
+    /* the context may be reused, release any session it still holds */
+    p11prov_digest_release_session(dctx);
+
     ret = p11prov_get_session(dctx->provctx, &slotid, NULL, NULL,
                               dctx->mechtype, NULL, NULL, LOGIN_NOT_REQUIRED,
                               false, &dctx->session);
