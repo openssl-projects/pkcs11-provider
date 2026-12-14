@@ -114,6 +114,7 @@ struct p11prov_digest_ctx {
     CK_MECHANISM_TYPE mechtype;
 
     P11PROV_SESSION *session;
+    enum { SESS_UNUSED = 0, SESS_INITIALIZED, SESS_FINALIZED } session_state;
 };
 
 typedef struct p11prov_digest_ctx P11PROV_DIGEST_CTX;
@@ -150,6 +151,31 @@ DISPATCH_DIGEST_COMMON_FN(init);
 DISPATCH_DIGEST_COMMON_FN(update);
 DISPATCH_DIGEST_COMMON_FN(final);
 DISPATCH_DIGEST_COMMON_FN(gettable_params);
+
+static void p11prov_digest_release_session(P11PROV_DIGEST_CTX *dctx)
+{
+    if (dctx->session == NULL) {
+        return;
+    }
+
+    if (dctx->session_state == SESS_INITIALIZED) {
+        /* Cancel the operation, or the next user of this session will get
+         * CKR_OPERATION_ACTIVE. Tokens that can't cancel get the session
+         * marked as broken, so that it is closed instead of reused. */
+        CK_SESSION_HANDLE sess = p11prov_session_handle(dctx->session);
+        CK_RV ret = p11prov_DigestInit(dctx->provctx, sess, NULL);
+        if (ret != CKR_OK) {
+            ret = p11prov_SessionCancel(dctx->provctx, sess, CKF_DIGEST);
+        }
+        if (ret != CKR_OK) {
+            p11prov_session_mark_broken(dctx->session);
+        }
+        dctx->session_state = SESS_FINALIZED;
+    }
+
+    p11prov_return_session(dctx->session);
+    dctx->session = NULL;
+}
 
 static void *p11prov_digest_dupctx(void *ctx)
 {
@@ -219,6 +245,9 @@ static void *p11prov_digest_dupctx(void *ctx)
 
     ret = p11prov_SetOperationState(newctx->provctx, sess, state, state_len,
                                     CK_INVALID_HANDLE, CK_INVALID_HANDLE);
+    if (ret == CKR_OK) {
+        newctx->session_state = dctx->session_state;
+    }
 
 done:
     if (ret != CKR_OK) {
@@ -234,7 +263,9 @@ done:
         /* move old session to new context, we swap because normally openssl
          * continues on the duplicated context */
         newctx->session = dctx->session;
+        newctx->session_state = dctx->session_state;
         dctx->session = NULL;
+        dctx->session_state = SESS_UNUSED;
 #endif
     }
     OPENSSL_free(state);
@@ -250,7 +281,7 @@ static void p11prov_digest_freectx(void *ctx)
     if (!ctx) {
         return;
     }
-    p11prov_return_session(dctx->session);
+    p11prov_digest_release_session(dctx);
     OPENSSL_clear_free(dctx, sizeof(P11PROV_DIGEST_CTX));
 }
 
@@ -289,6 +320,9 @@ static int p11prov_digest_init(void *ctx, const OSSL_PARAM params[])
         }
     }
 
+    /* the context may be reused, release any session it still holds */
+    p11prov_digest_release_session(dctx);
+
     ret = p11prov_get_session(dctx->provctx, &slotid, NULL, NULL,
                               dctx->mechtype, NULL, NULL, LOGIN_NOT_REQUIRED,
                               false, &dctx->session);
@@ -306,6 +340,7 @@ static int p11prov_digest_init(void *ctx, const OSSL_PARAM params[])
         dctx->session = NULL;
         return RET_OSSL_ERR;
     }
+    dctx->session_state = SESS_INITIALIZED;
 
     return RET_OSSL_OK;
 }
@@ -377,6 +412,7 @@ static int p11prov_digest_final(void *ctx, unsigned char *out, size_t *size,
     if (ret != CKR_OK) {
         return RET_OSSL_ERR;
     }
+    dctx->session_state = SESS_FINALIZED;
 
     *size = digest_len;
     return RET_OSSL_OK;
