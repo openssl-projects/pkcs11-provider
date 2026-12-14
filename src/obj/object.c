@@ -552,6 +552,13 @@ CK_OBJECT_CLASS p11prov_obj_get_class(P11PROV_OBJ *obj)
     return CK_UNAVAILABLE_INFORMATION;
 }
 
+/* CKA_TOKEN as read from the token: false for a session object, which is
+ * gone once its session is closed */
+bool p11prov_obj_is_token_object(P11PROV_OBJ *obj)
+{
+    return obj && obj->cka_token == CK_TRUE;
+}
+
 CK_ATTRIBUTE *p11prov_obj_get_attr(P11PROV_OBJ *obj, CK_ATTRIBUTE_TYPE type)
 {
     if (!obj) {
