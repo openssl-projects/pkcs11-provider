@@ -207,7 +207,7 @@ tests = {
   'imported' : {'suites': ['softokn', 'kryoptic', 'kryoptic.nss', 'freehsm']},
   'pem_encoder': {'suites': all_suites},
   'rsa': {'suites': all_suites},
-  'rsaraw': {'suites': ['softokn']},
+  'rsaraw': {'suites': ['softokn', 'freehsm']},
   'rsapss': {'suites': all_suites},
   'rsapssam': {'suites': ['softhsm', 'kryoptic', 'freehsm']},
   'genkey': {'suites': all_suites},
@@ -215,7 +215,7 @@ tests = {
   'pkey': {'suites': all_suites},
   'pkey_provider': {'suites': ['kryoptic', 'kryoptic.nss', 'softokn', 'freehsm']},
   'session': {'suites': all_suites},
-  'sigbuf': {'suites': ['softokn']},
+  'sigbuf': {'suites': ['softokn', 'freehsm']},
   'skey': {'suites': ['softokn', 'kryoptic', 'kryoptic.nss', 'freehsm'], 'timeout': 90},
   'rand': {'suites': all_suites},
   'readkeys': {'suites': all_suites},
@@ -231,14 +231,15 @@ tests = {
   'defaultslot': {'suites': ['kryoptic.multislot']},
   'slotpin': {'suites': ['kryoptic.multislot']},
   'signmsgrsa': {'suites': all_suites},
-  'signmsgecdsa': {'suites': ['softokn', 'kryoptic', 'kryoptic.nss'] },
+  'signmsgecdsa': {'suites': ['softokn', 'kryoptic', 'kryoptic.nss', 'freehsm'] },
 }
 
-# Tests not run against FreeHSM: it does not implement the PKCS#11 3.0
-# message functions (C_MessageEncryptInit), which AES-GCM uses. The tls and
-# tlsfuzzer tests run AES-GCM on the token when they force the provider for
-# all server operations.
-freehsm_skip = ['aead', 'tls', 'tlsfuzzer']
+# Tests not run against FreeHSM 2.10: its C_ functions can leave OpenSSL
+# errors on the error queue the module shares with the application, and
+# libssl then takes them for its own failure and drops the connection. The
+# tls and tlsfuzzer tests load the keys through the provider in the TLS
+# client and server.
+freehsm_skip = ['tls', 'tlsfuzzer']
 
 test_wrapper = find_program('test-wrapper')
 
