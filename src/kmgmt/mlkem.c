@@ -320,6 +320,7 @@ static const OSSL_PARAM *p11prov_mlkem_gen_settable_params(void *genctx,
 {
     static OSSL_PARAM p11prov_mlkem_params[] = {
         OSSL_PARAM_utf8_string(P11PROV_PARAM_URI, NULL, 0),
+        OSSL_PARAM_int(P11PROV_PARAM_EPHEMERAL, NULL),
         OSSL_PARAM_utf8_string(P11PROV_PARAM_KEY_USAGE, NULL, 0),
         OSSL_PARAM_END,
     };

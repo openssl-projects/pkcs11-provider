@@ -26,6 +26,7 @@ struct key_generator *p11prov_kmgmt_gen_init(void *provctx, CK_KEY_TYPE type,
     ctx->provctx = (P11PROV_CTX *)provctx;
     ctx->type = type;
     ctx->mechanism.mechanism = mech;
+    ctx->ephemeral = -1;
 
     return ctx;
 }
@@ -59,6 +60,24 @@ int p11prov_kmgmt_gen_set_params(struct key_generator *ctx,
         if (!ctx->uri) {
             return RET_OSSL_ERR;
         }
+    }
+
+    p = OSSL_PARAM_locate_const(params, P11PROV_PARAM_EPHEMERAL);
+    if (p) {
+        int ephemeral;
+
+        ret = OSSL_PARAM_get_int(p, &ephemeral);
+        if (ret != RET_OSSL_OK) {
+            P11PROV_raise(ctx->provctx, CKR_ARGUMENTS_BAD,
+                          "Invalid ephemeral parameter type");
+            return ret;
+        }
+        if (ephemeral != 0 && ephemeral != 1) {
+            P11PROV_raise(ctx->provctx, CKR_ARGUMENTS_BAD,
+                          "Invalid ephemeral parameter value");
+            return RET_OSSL_ERR;
+        }
+        ctx->ephemeral = ephemeral;
     }
 
     p = OSSL_PARAM_locate_const(params, P11PROV_PARAM_KEY_USAGE);
@@ -196,6 +215,32 @@ static CK_RV common_key_usage_to_tmpl(const char *key_usage,
     return CKR_OK;
 }
 
+/* Whether the key pair is generated as token objects or as session objects.
+ * An explicit pkcs11_ephemeral wins. Otherwise a pkcs11_uri marks a key the
+ * caller means to find again, so it goes on the token. Otherwise the
+ * pkcs11-module-generate-ephemeral-keys setting decides: libssl generates its
+ * TLS key shares this way, without any parameter, and they must not stay on
+ * the token after the handshake. */
+static bool kmgmt_gen_token_object(struct key_generator *ctx)
+{
+    if (ctx->ephemeral != -1) {
+        return ctx->ephemeral == 0;
+    }
+    if (ctx->uri) {
+        return true;
+    }
+    return !p11prov_ctx_generate_ephemeral_keys(ctx->provctx);
+}
+
+static void set_token_attr(CK_ATTRIBUTE *template, int tsize, bool token)
+{
+    for (int i = 0; i < tsize; i++) {
+        if (template[i].type == CKA_TOKEN) {
+            set_bool_val(&template[i], token);
+        }
+    }
+}
+
 int p11prov_kmgmt_gen(struct key_generator *ctx, CK_ATTRIBUTE *pubkey_template,
                       CK_ATTRIBUTE *privkey_template, int pubtsize,
                       int privtsize, OSSL_CALLBACK *cb_fn, void *cb_arg,
@@ -211,6 +256,7 @@ int p11prov_kmgmt_gen(struct key_generator *ctx, CK_ATTRIBUTE *pubkey_template,
     P11PROV_OBJ *priv_key = NULL;
     CK_ATTRIBUTE cka_id = { 0 };
     CK_ATTRIBUTE label = { 0 };
+    bool token = kmgmt_gen_token_object(ctx);
     CK_RV ret;
 
     ret = common_key_usage_to_tmpl(ctx->key_usage, pubkey_template,
@@ -219,6 +265,10 @@ int p11prov_kmgmt_gen(struct key_generator *ctx, CK_ATTRIBUTE *pubkey_template,
         P11PROV_raise(ctx->provctx, ret, "Failed to map Key Usage");
         return ret;
     }
+
+    set_token_attr(pubkey_template, pubtsize, token);
+    set_token_attr(privkey_template, privtsize, token);
+    P11PROV_debug("Generating %s key pair", token ? "token" : "session");
 
     if (ctx->uri) {
         cka_id = p11prov_uri_get_id(ctx->uri);
@@ -280,6 +330,16 @@ int p11prov_kmgmt_gen(struct key_generator *ctx, CK_ATTRIBUTE *pubkey_template,
     ret = p11prov_obj_from_handle(ctx->provctx, session, privkey, &priv_key);
     if (ret != CKR_OK) {
         goto done;
+    }
+
+    if (!token) {
+        /* Session objects made for this key only: destroy them when the
+         * key is freed, and keep the session that holds them open until
+         * then, as a session object disappears with its session. */
+        p11prov_obj_set_owns_key(pub_key);
+        p11prov_obj_set_session_ref(pub_key, session);
+        p11prov_obj_set_owns_key(priv_key);
+        p11prov_obj_set_session_ref(priv_key, session);
     }
 
     /* set the public key object as associated object of the private key,
