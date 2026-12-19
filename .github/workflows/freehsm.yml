@@ -12,8 +12,8 @@ jobs:
     # FreeHSM needs OpenSSL 3.5 or newer and is not tested with OpenSSL 4 yet
     container: quay.io/fedora/fedora:44
     env:
-      # v2.10.0
-      FREEHSM_COMMIT: 988f61d0d27af31739bd4a118c41ef90fa17265c
+      # v2.11.0
+      FREEHSM_COMMIT: ddd2167e557f965e0da2fa4d6ab82f733de13520
     steps:
       - name: Get Date for DNF cache entry
         id: get-date
@@ -48,9 +48,7 @@ jobs:
           # The all-mechanisms profile also dispatches the mechanisms NIST
           # has not approved, which the tests use
           make PROFILE=all-mechanisms generate
-          # GCC 16 warns about a set-but-unused variable in the KAT vectors
-          make PROFILE=all-mechanisms \
-              LOCAL_CFLAGS=-Wno-error=unused-but-set-variable libfreehsm.so
+          make PROFILE=all-mechanisms libfreehsm.so
           echo "FREEHSM=${PWD}" >> "$GITHUB_OUTPUT"
 
       - name: Setup
