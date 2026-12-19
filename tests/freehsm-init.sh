@@ -53,10 +53,3 @@ export TOKENCONFIGVARS="export FHSM_TOKENS_DIR=${TOKDIR} FHSM_CONF=${FHSM_CONF} 
 export TESTPORT="36000"
 
 export SUPPORT_ALLOWED_MECHANISMS=1
-
-# FreeHSM signs pure Ed25519/Ed448 only and refuses CK_EDDSA_PARAMS with a
-# context string or phFlag (Ed25519ctx/Ed25519ph)
-export SUPPORT_EDDSA_PARAMS=0
-
-# FreeHSM's ECDH accepts only CKD_NULL, not the ANSI X9.63 KDFs that CMS uses
-export SUPPORT_ECDH_X963_KDF=0

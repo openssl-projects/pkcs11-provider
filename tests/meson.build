@@ -224,7 +224,7 @@ tests = {
   'uri': {'suites': ['softokn', 'kryoptic', 'kryoptic.nss', 'freehsm'], 'timeout': 90},
   'ecxc': {'suites': ['softhsm', 'kryoptic', 'kryoptic.nss', 'freehsm']},
   'cms': {'suites': ['softokn', 'kryoptic', 'kryoptic.nss', 'freehsm']},
-  'pinlock': {'suites': ['kryoptic']},
+  'pinlock': {'suites': ['kryoptic', 'freehsm'], 'timeout': 60},
   'aead': {'suites': ['softokn', 'kryoptic', 'kryoptic.nss', 'freehsm']},
   'tlsmac': {'suites': ['softokn', 'kryoptic', 'kryoptic.nss', 'freehsm']},
   'op_state': {'suites': all_suites},
@@ -234,12 +234,12 @@ tests = {
   'signmsgecdsa': {'suites': ['softokn', 'kryoptic', 'kryoptic.nss', 'freehsm'] },
 }
 
-# Tests not run against FreeHSM 2.10: its C_ functions can leave OpenSSL
-# errors on the error queue the module shares with the application, and
-# libssl then takes them for its own failure and drops the connection. The
-# tls and tlsfuzzer tests load the keys through the provider in the TLS
-# client and server.
-freehsm_skip = ['tls', 'tlsfuzzer']
+# Tests not run against FreeHSM: with the provider forced for all server
+# operations, every handshake generates its ephemeral key pair as token
+# objects (CKA_TOKEN=TRUE), which are never destroyed. tlsfuzzer runs over a
+# thousand handshakes, more than the 1024 objects a FreeHSM token holds.
+# https://github.com/openssl-projects/pkcs11-provider/issues/850
+freehsm_skip = ['tlsfuzzer']
 
 test_wrapper = find_program('test-wrapper')
 
