@@ -155,11 +155,46 @@ PEM files instead of as PKCS#11 URIs (see USE IN OLDER APPLICATIONS).
 
 The corresponding PEM decoder is always registered.
 
+The encoder fails for a key that is a session object (see
+`pkcs11-module-generate-ephemeral-keys`): the URI would refer to an object
+that no longer exists once the process exits.
+
 Default: false
 
 Example:
 
 ```pkcs11-module-encode-provider-uri-to-pem = true```
+
+## pkcs11-module-generate-ephemeral-keys
+
+Whether a key pair generated without the `pkcs11_uri` and `pkcs11_ephemeral`
+parameters is created as session objects or as token objects.
+
+Session objects are destroyed when the key is freed, and in any case when
+the process exits. This is what an application needs for a key it uses once
+and does not store: libssl generates the key pair of each TLS key exchange
+this way, and with token objects every handshake would leave a key pair on
+the token.
+
+A key generation parameter decides for a single key, whatever this option
+says:
+
+* `pkcs11_ephemeral` set to 1 creates session objects, set to 0 token
+  objects;
+* without `pkcs11_ephemeral`, a `pkcs11_uri` creates token objects, with the
+  CKA_ID and CKA_LABEL of the URI, so that the key can be found again.
+
+Two options are available:
+
+* true: session objects
+* false: token objects, which was the behavior before this option existed
+
+Default: true
+
+Example:
+
+```pkcs11-module-generate-ephemeral-keys = false```
+(Key pairs generated without parameters stay on the token)
 
 ## pkcs11-module-login-behavior
 Whether the pkcs11 provider will attempt to login to the token when a

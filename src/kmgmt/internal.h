@@ -21,6 +21,8 @@ struct key_generator {
 
     P11PROV_URI *uri;
     char *key_usage;
+    /* pkcs11_ephemeral as passed: 1, 0, or -1 when not passed */
+    int ephemeral;
 
     CK_MECHANISM mechanism;
 
