@@ -12,8 +12,8 @@ jobs:
     # FreeHSM needs OpenSSL 3.5 or newer and is not tested with OpenSSL 4 yet
     container: quay.io/fedora/fedora:44
     env:
-      # v2.11.0
-      FREEHSM_COMMIT: ddd2167e557f965e0da2fa4d6ab82f733de13520
+      # v2.12.0
+      FREEHSM_COMMIT: d1cda7d75dff707e8003a60a987bc00b9acd9517
     steps:
       - name: Get Date for DNF cache entry
         id: get-date
