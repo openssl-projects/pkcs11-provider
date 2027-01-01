@@ -395,7 +395,8 @@ static int p11prov_rsaenc_decrypt(void *ctx, unsigned char *out, size_t *outlen,
     always_auth =
         p11prov_obj_get_bool(encctx->key, CKA_ALWAYS_AUTHENTICATE, false);
     if (always_auth) {
-        ret = p11prov_context_specific_login(session, NULL, NULL, NULL);
+        ret = p11prov_context_specific_login(
+            session, p11prov_obj_get_refresh_uri(encctx->key), NULL, NULL);
         if (ret != CKR_OK) {
             result = RET_OSSL_ERR;
             goto done;

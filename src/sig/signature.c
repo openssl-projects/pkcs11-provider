@@ -468,7 +468,8 @@ static CK_RV p11prov_sig_operate_init(P11PROV_SIG_CTX *sigctx, bool digest_op,
     }
 
     if (always_auth) {
-        ret = p11prov_context_specific_login(session, NULL, NULL, NULL);
+        ret = p11prov_context_specific_login(
+            session, p11prov_obj_get_refresh_uri(sigctx->key), NULL, NULL);
     }
 
 done:
