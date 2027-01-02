@@ -387,6 +387,7 @@ static const OSSL_PARAM *p11prov_rsa_gen_settable_params(void *genctx,
         OSSL_PARAM_size_t(OSSL_PKEY_PARAM_RSA_PRIMES, NULL),
         OSSL_PARAM_BN(OSSL_PKEY_PARAM_RSA_E, NULL, 0),
         OSSL_PARAM_utf8_string(P11PROV_PARAM_URI, NULL, 0),
+        OSSL_PARAM_int(P11PROV_PARAM_EPHEMERAL, NULL),
         OSSL_PARAM_utf8_string(P11PROV_PARAM_KEY_USAGE, NULL, 0),
         OSSL_PARAM_END,
     };
@@ -863,6 +864,7 @@ static const OSSL_PARAM *p11prov_rsapss_gen_settable_params(void *genctx,
          * OSSL_PKEY_PARAM_RSA_MGF1_DIGEST
          * OSSL_PKEY_PARAM_RSA_PSS_SALTLEN */
         OSSL_PARAM_utf8_string(P11PROV_PARAM_URI, NULL, 0),
+        OSSL_PARAM_int(P11PROV_PARAM_EPHEMERAL, NULL),
         OSSL_PARAM_utf8_string(P11PROV_PARAM_KEY_USAGE, NULL, 0),
         OSSL_PARAM_END,
     };

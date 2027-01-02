@@ -1028,6 +1028,18 @@ static int p11prov_encoder_private_key_write_pem(
         goto done;
     }
 
+    /* The URI would refer to an object that disappears when its session is
+     * closed, at the latest when the process exits: fail rather than write
+     * a file that looks like a key and points to nothing. */
+    if (!p11prov_obj_is_token_object(key)) {
+        P11PROV_raise(ctx->provctx, CKR_KEY_HANDLE_INVALID,
+                      "Not writing a PKCS#11 URI to a session object; "
+                      "generate the key with pkcs11_uri or with "
+                      "pkcs11_ephemeral=0 to keep it on the token");
+        ret = RET_OSSL_ERR;
+        goto done;
+    }
+
     asn1 = p11prov_encoder_private_key_to_asn1(ctx->provctx, key);
     if (!asn1) {
         P11PROV_raise(ctx->provctx, CKR_GENERAL_ERROR,
